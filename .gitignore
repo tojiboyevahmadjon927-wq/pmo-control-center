@@ -6,3 +6,11 @@ pmo_data.json
 team_link.txt
 .DS_Store
 Thumbs.db
+
+# Личный ассистент (Python): секреты и окружение
+assistant/.env
+assistant/credentials.json
+assistant/token.json
+assistant/secrets/
+assistant/.venv/
+__pycache__/

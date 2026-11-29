@@ -39,20 +39,23 @@ services:
     volumes:
       - pmo_app_data:/app/data
 
-  agent:
-    build: .
-    container_name: pmo_agent
+  # Личный ассистент в Telegram (assistant/). По умолчанию НЕ запускается:
+  # сейчас бот работает на Mac. Чтобы перенести его на сервер, см. assistant/README_RU.md
+  # и запустите: docker compose --profile assistant up -d --build
+  # Важно: бот с одним токеном может работать только в одном месте (Mac ИЛИ сервер).
+  assistant:
+    build: ./assistant
+    container_name: pmo_assistant
     restart: unless-stopped
+    profiles: ["assistant"]
     depends_on:
       - app
-    command: ["node", "agent.js"]
     environment:
-      PORT: 8081
-    ports:
-      - "8081:8081"
+      # .env, credentials.json и token.json лежат в assistant/secrets/ на сервере (в Git не попадают).
+      SECRETS_DIR: /secrets
+      PMO_URL: http://app:8080
     volumes:
-      - pmo_app_data:/app/data
-      - ./agent_config.json:/app/agent_config.json
+      - ./assistant/secrets:/secrets
 
 volumes:
   pmo_mysql_data:
