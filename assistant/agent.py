@@ -1,10 +1,12 @@
 """Мозг агента: Google Gemini + инструменты Google (только чтение) + PMO Control Center."""
 import functools
+import logging
 import os
+import time
 from datetime import datetime
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 import google_services as gs
 import pmo_client as pmo
@@ -174,7 +176,17 @@ class Conversation:
 
     def ask(self, text: str) -> str:
         now = datetime.now(gs.TZ).strftime("%A, %d.%m.%Y %H:%M")
-        resp = self.chat.send_message(f"[Сейчас {now}, Ташкент]\n{text}")
+        msg = f"[Сейчас {now}, Ташкент]\n{text}"
+        for attempt in range(4):  # автоповтор, если упёрлись в лимит бесплатного тарифа
+            try:
+                resp = self.chat.send_message(msg)
+                break
+            except errors.APIError as e:
+                if e.code not in (429, 503) or attempt == 3:
+                    raise
+                wait = 20 * (attempt + 1)
+                logging.getLogger("agent").warning("Gemini %s, жду %s с и повторяю", e.code, wait)
+                time.sleep(wait)
         history = self.chat.get_history()
         if len(history) > MAX_HISTORY:
             self.chat = client.chats.create(model=MODEL, config=CONFIG, history=_trim(history))
