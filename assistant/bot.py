@@ -78,7 +78,10 @@ async def answer(chat_id: int, text: str, context: ContextTypes.DEFAULT_TYPE):
         reply = await asyncio.to_thread(conv.ask, text)
     except Exception as e:
         log.exception("Ошибка агента")
-        reply = f"Что-то пошло не так: {type(e).__name__}. Подробности в окне терминала."
+        if getattr(e, "code", None) == 429:
+            reply = "Лимит Gemini исчерпан, повторы не помогли. Попробуйте через несколько минут; если не поможет, закончился дневной лимит."
+        else:
+            reply = f"Что-то пошло не так: {type(e).__name__}. Подробности в логе бота."
     for part in split_message(reply):
         await context.bot.send_message(chat_id, part)
 

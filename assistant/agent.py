@@ -1,12 +1,10 @@
 """Мозг агента: Google Gemini + инструменты Google (только чтение) + PMO Control Center."""
 import functools
-import logging
 import os
-import time
 from datetime import datetime
 
 from google import genai
-from google.genai import errors, types
+from google.genai import types
 
 import google_services as gs
 import pmo_client as pmo
@@ -14,7 +12,21 @@ import pmo_client as pmo
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 MAX_HISTORY = 40  # сколько последних сообщений помнить в одном чате
 
-client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
+# При лимите (429) и сбоях сервера повторяем сам запрос к Gemini, а не весь вопрос:
+# уже выполненные шаги с инструментами не теряются. Паузы около 20, 40, 60, 60 секунд.
+RETRY = types.HttpRetryOptions(
+    attempts=5,
+    initial_delay=20,
+    max_delay=60,
+    exp_base=2,
+    jitter=3,
+    http_status_codes=[429, 500, 502, 503, 504],
+)
+
+client = genai.Client(
+    api_key=os.environ.get("GEMINI_API_KEY"),
+    http_options=types.HttpOptions(retry_options=RETRY),
+)
 
 SYSTEM_PROMPT = """Ты личный ИИ-помощник Ahmadjon. Он руководит проектом развития B2B
 в Turon Telecom (департамент обслуживания корпоративных клиентов), Ташкент.
@@ -176,17 +188,7 @@ class Conversation:
 
     def ask(self, text: str) -> str:
         now = datetime.now(gs.TZ).strftime("%A, %d.%m.%Y %H:%M")
-        msg = f"[Сейчас {now}, Ташкент]\n{text}"
-        for attempt in range(4):  # автоповтор, если упёрлись в лимит бесплатного тарифа
-            try:
-                resp = self.chat.send_message(msg)
-                break
-            except errors.APIError as e:
-                if e.code not in (429, 503) or attempt == 3:
-                    raise
-                wait = 20 * (attempt + 1)
-                logging.getLogger("agent").warning("Gemini %s, жду %s с и повторяю", e.code, wait)
-                time.sleep(wait)
+        resp = self.chat.send_message(f"[Сейчас {now}, Ташкент]\n{text}")
         history = self.chat.get_history()
         if len(history) > MAX_HISTORY:
             self.chat = client.chats.create(model=MODEL, config=CONFIG, history=_trim(history))
